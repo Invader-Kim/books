@@ -70,13 +70,15 @@ export function paintStars(el, value) {
 export const fmtRating = (v) => (v ? (Number.isInteger(v) ? String(v) : v.toFixed(2).replace(/0$/, '')) : '–');
 
 /** Value 0–5 in quarter steps from a pointer position over a .stars element. */
-export function starValueAt(el, clientX) {
+/** Rating under a screen position (e.clientX, e.clientY) on a row of stars. */
+export function starValueAt(el, clientX, clientY = 0) {
+  clientX = toLocal(clientX, clientY).x;
   const stars = [...el.querySelectorAll('.star')];
-  const first = stars[0].getBoundingClientRect();
+  const first = localRect(stars[0]);
   if (clientX < first.left - 4) return 0;
   for (let i = 0; i < stars.length; i++) {
-    const r = stars[i].getBoundingClientRect();
-    const next = stars[i + 1] ? stars[i + 1].getBoundingClientRect().left : r.right + 8;
+    const r = localRect(stars[i]);
+    const next = stars[i + 1] ? localRect(stars[i + 1]).left : r.right + 8;
     if (clientX < next) {
       const frac = Math.min(1, Math.max(0, (clientX - r.left) / r.width));
       return Math.max(0.25, i + Math.ceil(frac * 4) / 4);
@@ -96,32 +98,101 @@ export function ringHtml(value, max, { label, small, cls = '' } = {}) {
 
 // ---------- sheets ----------
 const sheets = [];
+// ---------- staying upright ----------
+// iPhone home-screen web apps can't stop iOS from rotating the screen, so when
+// the phone is turned sideways Lamplight turns its own content back the other
+// way. The app then stays upright relative to the phone. While it's turned, the
+// page scrolls inside #app instead of the window, and screen coordinates from
+// touches have to be mapped back into the app's own (upright) coordinates.
+export const turn = { angle: 0 }; // phone rotation: 0, 90 (turned left) or -90 (turned right)
+const turnedScroller = () => (turn.angle ? document.getElementById('app') : null);
+export const getScrollY = () => { const s = turnedScroller(); return s ? s.scrollTop : window.scrollY; };
+export function scrollToY(y, smooth = false) {
+  const s = turnedScroller();
+  const opts = { top: y, behavior: smooth ? 'smooth' : 'auto' };
+  if (s) s.scrollTo(opts); else window.scrollTo(opts);
+}
+export const scrollByY = (dy) => scrollToY(getScrollY() + dy);
+/** Height of the visible app area, in the app's own coordinates. */
+export const appHeight = () => (turn.angle ? window.innerWidth : window.innerHeight);
+/** A touch/mouse position on screen -> the same spot in the app's upright coordinates. */
+export function toLocal(x, y) {
+  if (turn.angle === 90) return { x: window.innerHeight - y, y: x };
+  if (turn.angle === -90) return { x: y, y: window.innerWidth - x };
+  return { x, y };
+}
+/** getBoundingClientRect() in the app's upright coordinates. */
+export function localRect(el) {
+  const r = el.getBoundingClientRect();
+  if (!turn.angle) return r;
+  const a = toLocal(r.left, r.top); const b = toLocal(r.right, r.bottom);
+  const left = Math.min(a.x, b.x); const top = Math.min(a.y, b.y);
+  const right = Math.max(a.x, b.x); const bottom = Math.max(a.y, b.y);
+  return { left, top, right, bottom, width: right - left, height: bottom - top };
+}
+
+/** Check how the phone is held and turn the app to match. Safe to call often. */
+export function applyUpright() {
+  const w = window.innerWidth; const h = window.innerHeight;
+  const phone = Math.min(w, h) < 520 && window.matchMedia && matchMedia('(pointer: coarse)').matches;
+  let angle = 0;
+  if (phone && w > h) {
+    let o = typeof window.orientation === 'number' ? window.orientation : null;
+    if (o == null && screen.orientation) o = screen.orientation.angle === 270 ? -90 : screen.orientation.angle;
+    angle = o === -90 ? -90 : 90;
+  }
+  const root = document.documentElement;
+  const size = angle ? `${h}x${w}` : '';
+  if (angle === turn.angle && root.dataset.turnSize === size) return;
+  const y = lockedY != null ? lockedY : getScrollY();
+  const wasLocked = lockedY != null;
+  if (wasLocked) releaseLock();
+  turn.angle = angle;
+  root.dataset.turnSize = size;
+  root.classList.toggle('turned', !!angle);
+  root.classList.toggle('turned-left', angle === 90);
+  root.classList.toggle('turned-right', angle === -90);
+  root.style.setProperty('--pw', angle ? `${h}px` : '');
+  root.style.setProperty('--ph', angle ? `${w}px` : '');
+  document.body.style.transform = angle === 90 ? `translateY(${h}px) rotate(-90deg)`
+    : angle === -90 ? `translateX(${w}px) rotate(90deg)` : '';
+  if (wasLocked) { lockedY = y; holdLock(); } else scrollToY(y);
+}
+
 // ---------- page lock while a sheet is open ----------
 // When the keyboard opens, iOS scrolls the page behind a sheet, and the text
 // cursor can then be drawn somewhere other than the field. Pinning the page in
 // place (position: fixed) while a sheet is open stops that. The scroll position
 // is put back when the last sheet closes.
 let lockedY = null;
+function holdLock() {
+  if (turn.angle) { const a = document.getElementById('app'); a.style.overflowY = 'hidden'; a.scrollTop = lockedY; return; }
+  Object.assign(document.body.style, { position: 'fixed', top: `${-lockedY}px`, left: '0', right: '0', width: '100%' });
+}
+function releaseLock() {
+  document.getElementById('app').style.overflowY = '';
+  Object.assign(document.body.style, { position: '', top: '', left: '', right: '', width: '' });
+}
 function lockPage() {
   if (lockedY != null) return;
-  lockedY = window.scrollY;
-  Object.assign(document.body.style, { position: 'fixed', top: `${-lockedY}px`, left: '0', right: '0', width: '100%' });
+  lockedY = getScrollY();
+  holdLock();
 }
 function unlockPage() {
   if (lockedY == null) return;
   const y = lockedY;
   lockedY = null;
-  Object.assign(document.body.style, { position: '', top: '', left: '', right: '', width: '' });
+  releaseLock();
   nudgeScroll(y);
 }
 export const pageLocked = () => lockedY != null;
 /** The page's scroll position, also while a sheet has it pinned. */
-export const pageScrollY = () => (lockedY != null ? lockedY : window.scrollY);
+export const pageScrollY = () => (lockedY != null ? lockedY : getScrollY());
 /** Set the scroll position the page returns to when the sheet closes. */
 export function setLockedScroll(y) {
   if (lockedY == null) return;
   lockedY = y;
-  document.body.style.top = `${-y}px`;
+  holdLock();
 }
 
 /**
@@ -129,10 +200,10 @@ export function setLockedScroll(y) {
  * closes, until the page next scrolls. A one-pixel scroll and back makes it
  * redo the layout.
  */
-export function nudgeScroll(y = window.scrollY) {
+export function nudgeScroll(y = getScrollY()) {
   if (lockedY != null) return;
-  window.scrollTo(0, y + 1);
-  requestAnimationFrame(() => { if (lockedY == null) window.scrollTo(0, y); });
+  scrollToY(y + 1);
+  requestAnimationFrame(() => { if (lockedY == null) scrollToY(y); });
 }
 
 export function openSheet(inner, { onClose } = {}) {

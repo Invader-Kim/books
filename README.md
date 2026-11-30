@@ -93,6 +93,6 @@ Apple only lets App Store apps make widgets, so Lamplight's widget runs in the f
 
 ## Known iOS quirks
 
-- **Rotation:** iPhone home-screen web apps can't lock rotation (iOS ignores the manifest's orientation), so turning the phone sideways shows a "Turn your phone upright" screen. Control Center's rotation lock keeps the phone upright for good.
+- **Rotation:** iPhone home-screen web apps can't stop iOS from rotating (it ignores the manifest's orientation). So when the phone turns sideways, Lamplight turns its own content back the other way and stays upright relative to the phone (`applyUpright` in `js/ui.js`). While turned, the page scrolls inside `#app`, touch positions are mapped back to upright coordinates for dragging and star ratings, and the safe areas swap sides. iOS still plays its rotation animation first, and the keyboard appears sideways.
 - **Status bar blur:** iOS 26 softly blurs a strip just under the status bar, so pages start a little lower to stay clear of it.
 - **Keyboard:** iOS 26 can leave the tab bar drawn too high after the keyboard closes. Lamplight nudges the page by a pixel after the keyboard goes away to make iOS redo the layout. While a sheet is open the page behind it is pinned, so the keyboard can't scroll it (which used to put the text cursor in the wrong place), and fields are focused only after the sheet has finished sliding up.

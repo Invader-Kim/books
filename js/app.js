@@ -9,7 +9,7 @@ import {
 import {
   esc, icon, coverHtml, starsHtml, paintStars, fmtRating, starValueAt, ringHtml, openSheet, closeSheet,
   closeAllSheets, sheetHead, confirmSheet, toast, fmtClock, fmtMinutes, fmtDate, plural, imageFileToDataUrl,
-  pageLocked, pageScrollY, setLockedScroll, nudgeScroll,
+  pageLocked, pageScrollY, setLockedScroll, nudgeScroll, scrollToY, scrollByY, appHeight, toLocal, localRect, applyUpright,
 } from './ui.js';
 import { byDay, streaks, speed, bookTotals, minutesOn, finishedIn, yearTotals, heatLevel } from './stats.js';
 import { searchBooks, completeResult, lookupIsbn, lookupForBook, extractIsbn, isOnline, cleanIsbn } from './lookup.js';
@@ -18,7 +18,7 @@ import { GENRE_GROUPS, BUILT_IN_GENRES, genreList } from './genres.js';
 import { loadSamples, removeSamples, hasSamples } from './sample.js';
 import { checkGoals, primeCelebrations, showCelebration } from './celebrate.js';
 
-const APP_VERSION = '1.10.1';
+const APP_VERSION = '1.11.0';
 const view = document.getElementById('view');
 const timerBar = document.getElementById('timer-bar');
 
@@ -83,7 +83,7 @@ function render(keepScroll = false) {
   const tab = { book: 'library', collection: 'collections', timer: 'home' }[name] || name;
   document.querySelectorAll('#tabbar a').forEach((a) => a.classList.toggle('active', a.dataset.tab === tab));
   if (pageLocked()) setLockedScroll(keepScroll ? y : 0);
-  else window.scrollTo(0, keepScroll ? y : 0);
+  else scrollToY(keepScroll ? y : 0);
   renderTimerBar();
   tick();
 }
@@ -1698,7 +1698,7 @@ document.addEventListener('click', (e) => {
   if (nav && nav.getAttribute('href') && nav.getAttribute('href').startsWith('#')) {
     e.preventDefault();
     const href = nav.getAttribute('href');
-    if (nav.closest('#tabbar')) { ui.navDepth = 0; if (location.hash !== href) location.hash = href; else window.scrollTo({ top: 0, behavior: 'smooth' }); }
+    if (nav.closest('#tabbar')) { ui.navDepth = 0; if (location.hash !== href) location.hash = href; else scrollToY(0, true); }
     else go(href);
   }
 });
@@ -1770,20 +1770,20 @@ function dragUpdate() {
   const items = [...list.children].filter((c) => c.dataset && c.dataset.id);
   const target = items.find((c) => {
     if (c === el) return false;
-    const r = c.getBoundingClientRect();
+    const r = localRect(c);
     return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
   });
   if (target) {
     const from = items.indexOf(el); const to = items.indexOf(target);
-    const r = target.getBoundingClientRect();
-    const sameRow = Math.abs(r.top - (el.getBoundingClientRect().top - d.ty)) < r.height / 2;
+    const r = localRect(target);
+    const sameRow = Math.abs(r.top - (localRect(el).top - d.ty)) < r.height / 2;
     const past = sameRow
       ? (to > from ? x > r.left + r.width / 2 : x < r.left + r.width / 2)
       : (to > from ? y > r.top + r.height / 2 : y < r.top + r.height / 2);
     if (past) list.insertBefore(el, to > from ? target.nextSibling : target);
   }
   // keep the item under the finger wherever its slot is now
-  const r = el.getBoundingClientRect();
+  const r = localRect(el);
   const naturalLeft = r.left - d.tx; const naturalTop = r.top - d.ty;
   d.tx = x - d.grabX - naturalLeft; d.ty = y - d.grabY - naturalTop;
   el.style.transform = `translate(${d.tx}px, ${d.ty}px)`;
@@ -1791,11 +1791,11 @@ function dragUpdate() {
 function dragAutoScroll() {
   const d = dragging;
   if (!d) return;
-  const bottomEdge = window.innerHeight - 110;
+  const bottomEdge = appHeight() - 110;
   let step = 0;
   if (d.y < 90) step = -Math.ceil((90 - d.y) / 8);
   else if (d.y > bottomEdge) step = Math.ceil((d.y - bottomEdge) / 8);
-  if (step) { window.scrollBy(0, step); dragUpdate(); }
+  if (step) { scrollByY(step); dragUpdate(); }
   d.raf = requestAnimationFrame(dragAutoScroll);
 }
 function dragEnd() {
@@ -1818,15 +1818,16 @@ document.addEventListener('pointerdown', (e) => {
   const el = list && [...list.children].find((c) => c.contains(h));
   if (!el) return;
   e.preventDefault();
-  const r = el.getBoundingClientRect();
-  dragging = { el, list, x: e.clientX, y: e.clientY, grabX: e.clientX - r.left, grabY: e.clientY - r.top, tx: 0, ty: 0, raf: 0 };
+  const r = localRect(el);
+  const p = toLocal(e.clientX, e.clientY);
+  dragging = { el, list, x: p.x, y: p.y, grabX: p.x - r.left, grabY: p.y - r.top, tx: 0, ty: 0, raf: 0 };
   el.classList.add('dragging');
   list.classList.add('is-dragging');
   try { h.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
   if (navigator.vibrate) { try { navigator.vibrate(10); } catch (err) { /* ignore */ } }
   dragging.raf = requestAnimationFrame(dragAutoScroll);
 });
-document.addEventListener('pointermove', (e) => { if (dragging) { dragging.x = e.clientX; dragging.y = e.clientY; dragUpdate(); } });
+document.addEventListener('pointermove', (e) => { if (dragging) { const p = toLocal(e.clientX, e.clientY); dragging.x = p.x; dragging.y = p.y; dragUpdate(); } });
 document.addEventListener('pointerup', dragEnd);
 document.addEventListener('pointercancel', dragEnd);
 
@@ -1844,9 +1845,9 @@ document.addEventListener('pointerdown', (e) => {
   e.preventDefault();
   dragStars = el;
   try { el.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
-  previewRating(el, starValueAt(el, e.clientX));
+  previewRating(el, starValueAt(el, e.clientX, e.clientY));
 });
-document.addEventListener('pointermove', (e) => { if (dragStars) previewRating(dragStars, starValueAt(dragStars, e.clientX)); });
+document.addEventListener('pointermove', (e) => { if (dragStars) previewRating(dragStars, starValueAt(dragStars, e.clientX, e.clientY)); });
 const endDrag = () => {
   if (!dragStars) return;
   const el = dragStars; dragStars = null;
@@ -1923,6 +1924,12 @@ function widgetInSafariNote() {
   </div>`;
   return true;
 }
+
+// Keep the app upright when the phone turns sideways (see applyUpright in ui.js).
+applyUpright();
+window.addEventListener('resize', applyUpright);
+window.addEventListener('orientationchange', () => { applyUpright(); setTimeout(applyUpright, 350); });
+if (screen.orientation) screen.orientation.addEventListener('change', () => setTimeout(applyUpright, 50));
 
 async function start() {
   if (widgetInSafariNote()) return;
