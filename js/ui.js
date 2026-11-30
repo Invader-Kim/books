@@ -96,6 +96,45 @@ export function ringHtml(value, max, { label, small, cls = '' } = {}) {
 
 // ---------- sheets ----------
 const sheets = [];
+// ---------- page lock while a sheet is open ----------
+// When the keyboard opens, iOS scrolls the page behind a sheet, and the text
+// cursor can then be drawn somewhere other than the field. Pinning the page in
+// place (position: fixed) while a sheet is open stops that. The scroll position
+// is put back when the last sheet closes.
+let lockedY = null;
+function lockPage() {
+  if (lockedY != null) return;
+  lockedY = window.scrollY;
+  Object.assign(document.body.style, { position: 'fixed', top: `${-lockedY}px`, left: '0', right: '0', width: '100%' });
+}
+function unlockPage() {
+  if (lockedY == null) return;
+  const y = lockedY;
+  lockedY = null;
+  Object.assign(document.body.style, { position: '', top: '', left: '', right: '', width: '' });
+  nudgeScroll(y);
+}
+export const pageLocked = () => lockedY != null;
+/** The page's scroll position, also while a sheet has it pinned. */
+export const pageScrollY = () => (lockedY != null ? lockedY : window.scrollY);
+/** Set the scroll position the page returns to when the sheet closes. */
+export function setLockedScroll(y) {
+  if (lockedY == null) return;
+  lockedY = y;
+  document.body.style.top = `${-y}px`;
+}
+
+/**
+ * iOS 26 can leave fixed bars (the tab bar) drawn too high after the keyboard
+ * closes, until the page next scrolls. A one-pixel scroll and back makes it
+ * redo the layout.
+ */
+export function nudgeScroll(y = window.scrollY) {
+  if (lockedY != null) return;
+  window.scrollTo(0, y + 1);
+  requestAnimationFrame(() => { if (lockedY == null) window.scrollTo(0, y); });
+}
+
 export function openSheet(inner, { onClose } = {}) {
   const wrap = document.createElement('div');
   wrap.className = 'sheet-wrap';
@@ -103,10 +142,21 @@ export function openSheet(inner, { onClose } = {}) {
   document.body.appendChild(wrap);
   sheets.push({ wrap, onClose });
   requestAnimationFrame(() => requestAnimationFrame(() => wrap.classList.add('open')));
-  document.body.style.overflow = 'hidden';
+  lockPage();
   const sheet = wrap.querySelector('.sheet');
+  // Focus the first field only once the sheet has finished sliding up: focusing
+  // mid-slide leaves the cursor drawn where the field was a moment earlier.
   const first = sheet.querySelector('[autofocus]');
-  if (first) setTimeout(() => first.focus(), 320);
+  if (first) {
+    let done = false;
+    const focusIt = () => {
+      if (done || !wrap.isConnected) return;
+      done = true;
+      first.focus({ preventScroll: true });
+    };
+    sheet.addEventListener('transitionend', (e) => { if (e.target === sheet && e.propertyName === 'transform') focusIt(); });
+    setTimeout(focusIt, 500);
+  }
   return sheet;
 }
 export function closeSheet() {
@@ -114,7 +164,12 @@ export function closeSheet() {
   if (!s) return;
   s.wrap.classList.remove('open');
   setTimeout(() => s.wrap.remove(), 280);
-  if (!sheets.length) document.body.style.overflow = '';
+  if (!sheets.length) {
+    // let go of the keyboard first, so iOS isn't left with a raised viewport
+    const a = document.activeElement;
+    if (a && s.wrap.contains(a)) a.blur();
+    unlockPage();
+  }
   if (s.onClose) s.onClose();
 }
 export function closeAllSheets() { while (sheets.length) closeSheet(); }

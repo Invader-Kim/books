@@ -91,6 +91,8 @@ Your books are stored in the app's private storage on the phone. Deleting the ap
 
 Apple only lets App Store apps make widgets, so Lamplight's widget runs in the free **Scriptable** app. Steps are in **Settings › iPhone widget**: copy the widget script, paste it into a new Scriptable script named **Lamplight Widget**, add a Scriptable widget to your Home Screen and pick that script, then tap **Update widget** in Lamplight whenever you want fresh numbers. Tapping the widget opens Safari, not the Home Screen app (an iOS limit); Safari shows a note pointing back to the app.
 
-## Known iOS quirk
+## Known iOS quirks
 
-On some iOS 26 versions the tab bar sits slightly above the bottom edge in the Home Screen app. This comes from iOS sizing web apps short of the screen and can't be fixed from the app.
+- **Rotation:** iPhone home-screen web apps can't lock rotation (iOS ignores the manifest's orientation), so turning the phone sideways shows a "Turn your phone upright" screen. Control Center's rotation lock keeps the phone upright for good.
+- **Status bar blur:** iOS 26 softly blurs a strip just under the status bar, so pages start a little lower to stay clear of it.
+- **Keyboard:** iOS 26 can leave the tab bar drawn too high after the keyboard closes. Lamplight nudges the page by a pixel after the keyboard goes away to make iOS redo the layout. While a sheet is open the page behind it is pinned, so the keyboard can't scroll it (which used to put the text cursor in the wrong place), and fields are focused only after the sheet has finished sliding up.

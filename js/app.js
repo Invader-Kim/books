@@ -9,6 +9,7 @@ import {
 import {
   esc, icon, coverHtml, starsHtml, paintStars, fmtRating, starValueAt, ringHtml, openSheet, closeSheet,
   closeAllSheets, sheetHead, confirmSheet, toast, fmtClock, fmtMinutes, fmtDate, plural, imageFileToDataUrl,
+  pageLocked, pageScrollY, setLockedScroll, nudgeScroll,
 } from './ui.js';
 import { byDay, streaks, speed, bookTotals, minutesOn, finishedIn, yearTotals, heatLevel } from './stats.js';
 import { searchBooks, completeResult, lookupIsbn, lookupForBook, extractIsbn, isOnline, cleanIsbn } from './lookup.js';
@@ -17,7 +18,7 @@ import { GENRE_GROUPS, BUILT_IN_GENRES, genreList } from './genres.js';
 import { loadSamples, removeSamples, hasSamples } from './sample.js';
 import { checkGoals, primeCelebrations, showCelebration } from './celebrate.js';
 
-const APP_VERSION = '1.10.0';
+const APP_VERSION = '1.10.1';
 const view = document.getElementById('view');
 const timerBar = document.getElementById('timer-bar');
 
@@ -63,7 +64,7 @@ function scheduleRender() {
 }
 
 function render(keepScroll = false) {
-  const y = window.scrollY;
+  const y = pageScrollY();
   const { name, id } = ui.route;
   let html = '';
   switch (name) {
@@ -81,7 +82,8 @@ function render(keepScroll = false) {
   view.innerHTML = html;
   const tab = { book: 'library', collection: 'collections', timer: 'home' }[name] || name;
   document.querySelectorAll('#tabbar a').forEach((a) => a.classList.toggle('active', a.dataset.tab === tab));
-  window.scrollTo(0, keepScroll ? y : 0);
+  if (pageLocked()) setLockedScroll(keepScroll ? y : 0);
+  else window.scrollTo(0, keepScroll ? y : 0);
   renderTimerBar();
   tick();
 }
@@ -1869,6 +1871,19 @@ document.addEventListener('visibilitychange', () => {
   else { tick(); if (ui.wantWake && store.data.active) setWake(true); }
 });
 window.addEventListener('pagehide', () => store.flush());
+
+// iOS 26: once the keyboard has closed, make iOS redo the layout so the tab bar
+// goes back to the bottom of the screen (see nudgeScroll in ui.js).
+const typing = () => { const a = document.activeElement; return !!(a && a.matches && a.matches('input, textarea, select')); };
+document.addEventListener('focusout', () => setTimeout(() => { if (!typing()) nudgeScroll(); }, 400));
+if (window.visualViewport) {
+  let lastH = window.visualViewport.height;
+  window.visualViewport.addEventListener('resize', () => {
+    const h = window.visualViewport.height;
+    if (h > lastH + 80 && !typing()) setTimeout(nudgeScroll, 150); // keyboard went away
+    lastH = h;
+  });
+}
 
 
 // ======================================================================
