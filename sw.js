@@ -5,7 +5,7 @@
 // phones pick up the new copy. A new version installs itself straight away
 // (no "Update" button needed) and the app reloads into it.
 
-const VERSION = 'lamplight-v1.12.0';
+const VERSION = 'lamplight-v1.13.0';
 const APP_CACHE = `${VERSION}-app`;
 const COVER_CACHE = 'lamplight-covers';
 

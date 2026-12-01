@@ -153,6 +153,12 @@ export function yearRecap(year) {
 
   const rated = finishes.filter((f) => f.rating > 0);
   const byRating = rated.slice().sort((a, b) => b.rating - a.rating || b.finishedAt.localeCompare(a.finishedAt));
+  // every book that shares the top rating (a book read twice shows once)
+  const topRatedAll = [];
+  if (byRating.length) {
+    const best = byRating[0].rating;
+    rated.filter((f) => f.rating === best).forEach((f) => { if (!topRatedAll.some((x) => x.book.id === f.book.id)) topRatedAll.push(f); });
+  }
   const withPages = finishes.filter((f) => f.book.pages > 0);
   const longest = withPages.slice().sort((a, b) => b.book.pages - a.book.pages)[0] || null;
   const shortest = withPages.length > 1 ? withPages.slice().sort((a, b) => a.book.pages - b.book.pages)[0] : null;
@@ -187,6 +193,7 @@ export function yearRecap(year) {
     longestStreak,
     avgRating: rated.length ? rated.reduce((n, f) => n + f.rating, 0) / rated.length : null,
     topRated: byRating[0] || null,
+    topRatedAll,
     longest, shortest, fastest,
     genres, authors,
     perMonth, minutesPerMonth,

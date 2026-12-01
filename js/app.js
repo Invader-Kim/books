@@ -19,7 +19,7 @@ import { viewRecap, playRecap, recapHomeCard } from './recap.js';
 import { loadSamples, removeSamples, hasSamples } from './sample.js';
 import { checkGoals, primeCelebrations, showCelebration } from './celebrate.js';
 
-const APP_VERSION = '1.12.0';
+const APP_VERSION = '1.13.0';
 const view = document.getElementById('view');
 const timerBar = document.getElementById('timer-bar');
 
@@ -33,7 +33,6 @@ const ui = {
   navDepth: 0,
   route: { name: 'home', id: null },
   wakeLock: null,
-  wantWake: false,
 };
 
 // ======================================================================
@@ -78,11 +77,12 @@ function render(keepScroll = false) {
     case 'stats': html = viewStats(); break;
     case 'recap': html = viewRecap(id); break;
     case 'settings': html = viewSettings(); break;
+    case 'help': html = viewHelp(id); break;
     case 'timer': html = viewTimer(); break;
     default: html = viewHome();
   }
   view.innerHTML = html;
-  const tab = { book: 'library', collection: 'collections', timer: 'home', recap: 'stats' }[name] || name;
+  const tab = { book: 'library', collection: 'collections', timer: 'home', recap: 'stats', help: 'settings' }[name] || name;
   document.querySelectorAll('#tabbar a').forEach((a) => a.classList.toggle('active', a.dataset.tab === tab));
   if (pageLocked()) setLockedScroll(keepScroll ? y : 0);
   else scrollToY(keepScroll ? y : 0);
@@ -604,9 +604,19 @@ function viewSettings() {
   const g = d.goals;
   return `
   <div class="page-head"><h1>Settings</h1></div>
+  <a class="help-link" href="#/help" data-nav>${icon('book')}<span><b>Tips & help</b><small>Install, backups, the widget, adding books and more</small></span>${icon('right')}</a>
+
   <h2 class="section">You</h2>
   <div class="settings-list">
     <button data-act="edit-name"><span class="grow">Your name</span><span class="val">${d.settings.name ? esc(d.settings.name) : 'Add'}</span></button>
+  </div>
+
+  <h2 class="section">Reading</h2>
+  <div class="settings-list">
+    <button data-act="edit-goals"><span class="grow">Daily reading time</span><span class="val num">${g.dailyMinutes} min</span></button>
+    <button data-act="edit-goals"><span class="grow">Books per year</span><span class="val num">${g.yearlyBooks}</span></button>
+    <label class="settings-toggle"><span class="grow">Keep screen on during sessions<br><span class="faint small">Stops the phone dimming while the timer runs</span></span>
+      <span class="switch"><input type="checkbox" data-change="wake" ${d.settings.keepScreenOn ? 'checked' : ''}><i></i></span></label>
   </div>
 
   <h2 class="section">Search</h2>
@@ -615,30 +625,14 @@ function viewSettings() {
       <span class="switch"><input type="checkbox" data-change="english-only" ${d.settings.englishOnly !== false ? 'checked' : ''}><i></i></span></label>
   </div>
 
-  <h2 class="section">Reading goals</h2>
+  <h2 class="section">iPhone widget <a href="#/help/widget" data-nav>How to set up</a></h2>
   <div class="settings-list">
-    <button data-act="edit-goals"><span class="grow">Daily reading time</span><span class="val num">${g.dailyMinutes} min</span></button>
-    <button data-act="edit-goals"><span class="grow">Books per year</span><span class="val num">${g.yearlyBooks}</span></button>
-  </div>
-
-  <h2 class="section">iPhone widget</h2>
-  <div class="card small muted widget-help">
-    <p>Put your current book and goals on your Home Screen. Apple only lets App Store apps make widgets, so Lamplight's widget runs inside the free <b>Scriptable</b> app.</p>
-    <ol>
-      <li>Install <b>Scriptable</b> from the App Store.</li>
-      <li>Tap <b>Copy widget script</b> below. In Scriptable tap <b>+</b>, paste, then tap the title and name it exactly <b>Lamplight Widget</b>.</li>
-      <li>On your Home Screen, add a <b>Scriptable</b> widget (any size). Long-press it, choose <b>Edit Widget</b>, and set Script to <b>Lamplight Widget</b>.</li>
-      <li>Back here, tap <b>Update widget</b>. Do this whenever you want fresh numbers; Lamplight also offers it after you save progress.</li>
-    </ol>
-  </div>
-  <div class="settings-list" style="margin-top:12px">
-    <button data-act="copy-widget"><span class="grow">Copy widget script</span><span class="val">Step 2</span></button>
+    <button data-act="copy-widget"><span class="grow">Copy widget script</span></button>
     <button data-act="update-widget"><span class="grow">Update widget</span><span class="val">${d.settings.widgetUpdated ? `Last: ${esc(fmtDate(d.settings.widgetUpdated.slice(0, 10)))}` : 'Never'}</span></button>
   </div>
 
   <h2 class="section">Backup</h2>
-  <div class="callout"><b>Your library lives only on this phone.</b> Save a backup to iCloud Drive or Files now and then, so a new phone or a deleted app doesn't mean starting over.</div>
-  <div class="settings-list" style="margin-top:12px">
+  <div class="settings-list">
     <button data-act="export"><span class="grow">Save a backup</span><span class="val">${d.settings.lastBackup ? `Last: ${esc(fmtDate(d.settings.lastBackup.slice(0, 10)))}` : 'Never'}</span></button>
     <label style="cursor:pointer"><span class="grow">Restore from a backup</span><span class="val">Choose file</span>
       <input type="file" id="import-file" accept="application/json,.json" data-change="import" hidden></label>
@@ -651,16 +645,53 @@ function viewSettings() {
     <div><span class="grow">Protected from clean-up</span><span class="val" id="persist-state">Checking…</span></div>
   </div>
 
-  <h2 class="section">Install on iPhone</h2>
-  <div class="card small muted" style="line-height:1.6">Open this page in <b style="color:var(--text)">Safari</b>, tap the <b style="color:var(--text)">Share</b> button, then <b style="color:var(--text)">Add to Home Screen</b>. Launch it from the new icon and it runs full screen and offline.</div>
-
   <h2 class="section">Examples & reset</h2>
   <div class="settings-list">
     ${hasSamples() ? '<button data-act="remove-samples"><span class="grow">Remove example books</span></button>' : '<button data-act="load-samples"><span class="grow">Add example books</span></button>'}
     <button data-act="erase-all"><span class="grow red">Erase everything</span></button>
   </div>
 
-  <p class="faint small" style="text-align:center;margin-top:28px;line-height:1.6">Lamplight ${APP_VERSION}<br>Book details from Google Books and Open Library.<br>Barcode scanning by html5-qrcode (Apache 2.0).</p>`;
+  <p class="faint small" style="text-align:center;margin-top:28px;line-height:1.6">Lamplight ${APP_VERSION}<br>Book details from Google Books, Open Library and Apple Books.<br>Barcode scanning by html5-qrcode (Apache 2.0).</p>`;
+}
+
+// ======================================================================
+// Tips & help (from Settings)
+// ======================================================================
+function viewHelp(topic) {
+  const d = store.data;
+  const item = (id, title, body) => `<details class="help-item" id="help-${id}" ${topic === id ? 'open' : ''}><summary>${title}${icon('right')}</summary><div class="help-body">${body}</div></details>`;
+  setTimeout(() => { const el = topic && document.getElementById(`help-${topic}`); if (el) el.scrollIntoView({ block: 'start' }); }, 0);
+  return `
+  <div class="page-head">${backBtn('#/settings')}<h1>Tips & help</h1></div>
+  <div class="help-list">
+    ${item('install', 'Install on iPhone', `<p>Open Lamplight in <b>Safari</b>, tap <b>Share</b>, then <b>Add to Home Screen</b>. Open it from the new icon and it runs full screen and works offline.</p>
+      <p>Updates install themselves: open the app with internet and it reloads once into the new version. The version number is at the bottom of Settings.</p>`)}
+    ${item('backup', 'Backing up your library', `<p><b>Your library lives only on this phone.</b> Deleting the Home Screen icon, or getting a new phone, starts you from scratch unless you have a backup.</p>
+      <p>In Settings, tap <b>Save a backup</b> now and then and keep the file in iCloud Drive or Files. <b>Restore from a backup</b> brings everything back: books, notes, sessions, goals and collections.${d.settings.lastBackup ? ` Your last backup was ${esc(fmtDate(d.settings.lastBackup.slice(0, 10)))}.` : ''}</p>`)}
+    ${item('widget', 'Setting up the iPhone widget', `<p>Apple only lets App Store apps make widgets, so Lamplight's widget runs inside the free <b>Scriptable</b> app.</p>
+      <ol>
+        <li>Install <b>Scriptable</b> from the App Store.</li>
+        <li>In Lamplight's Settings, tap <b>Copy widget script</b>. In Scriptable tap <b>+</b>, paste, then tap the title and name it exactly <b>Lamplight Widget</b>.</li>
+        <li>On your Home Screen, add a <b>Scriptable</b> widget (any size). Long-press it, choose <b>Edit Widget</b>, and set Script to <b>Lamplight Widget</b>.</li>
+        <li>Back in Settings, tap <b>Update widget</b> whenever you want fresh numbers. Lamplight also offers it after you save progress.</li>
+      </ol>
+      <p>Tapping the widget opens Lamplight in Safari, not the Home Screen app. That's an iPhone limit.</p>`)}
+    ${item('adding', 'Adding books', `<p><b>Search</b> finds books by title, author, series or ISBN. Tap <b>+</b> on a result to add it straight away, or tap the book to check its details first. For a whole series, search its name and tap + on each book.</p>
+      <p><b>Scan</b> reads the barcode on the back cover. Turn on <b>Keep scanning</b> to add a whole shelf, one book after another.</p>
+      <p>Details come from Google Books, Open Library and Apple Books. Fix anything that's wrong once in the book's edit screen: Lamplight remembers it by ISBN, so re-adding the book keeps your corrections.</p>`)}
+    ${item('sessions', 'Reading sessions', `<p>Tap <b>Start session</b> on a book to time your reading. The timer keeps counting if you lock your phone or switch apps. Tap <b>Finish</b> and enter the page you reached.</p>
+      <p>Turn on <b>Keep screen on during sessions</b> in Settings to stop the phone dimming while the timer runs.</p>
+      <p>Read without a timer? Use <b>Update progress</b>, which can also log the minutes you spent.</p>`)}
+    ${item('goals', 'Goals, streaks and Year in books', `<p>Set a daily reading time and a books-per-year goal in Settings. Reaching one shows a celebration, once per day or year.</p>
+      <p>Your streak counts days in a row with any reading logged. Reading yesterday keeps today's streak alive until midnight.</p>
+      <p><b>Year in books</b> (in Stats) recaps any year. In December and January a card on Home plays it as a story.</p>`)}
+    ${item('books', 'Notes, re-reads, genres and collections', `<p>Books with notes show a small gold dot on their cover in the library, and their notes appear at the top of the book's page.</p>
+      <p>Finished a book you want to read again? Tap <b>Read it again</b> on its page. The earlier read stays in its stats, and each finish counts toward that year.</p>
+      <p>Genres come from one list. Add your own at the bottom of the genre picker. Collections group books your way, and a book can be in as many as you like.</p>
+      <p>Sort the library or a collection by <b>My order</b>, then drag books by the ⠿ handle.</p>`)}
+    ${item('iphone', 'iPhone quirks', `<p><b>Turning the phone sideways:</b> iPhone home-screen apps can't lock rotation, so Lamplight turns itself back upright. You'll see a quick spin first.</p>
+      <p><b>Tab bar sitting high:</b> some iOS versions leave a gap under it. Scrolling the page a little usually puts it back.</p>`)}
+  </div>`;
 }
 
 async function showPersistState() {
@@ -699,12 +730,10 @@ function viewTimer() {
     <h2>${esc(b.title)}</h2>
     <div class="timer-clock" data-clock>${fmtClock(sessionElapsed())}</div>
     <div class="muted">Started ${esc(started)}${a.startPage != null ? ` · from p. ${a.startPage}` : (a.startPct != null ? ` · from ${Math.round(a.startPct)}%` : '')}${a.pausedAt ? ' · paused' : ''}</div>
-    <div class="btn-row">
+    <div class="btn-row timer-actions">
       ${a.pausedAt ? `<button class="btn big" data-act="timer-resume">${icon('play')}Resume</button>` : `<button class="btn big" data-act="timer-pause">${icon('pause')}Pause</button>`}
       <button class="btn primary big" data-act="timer-finish">${icon('stop')}Finish</button>
     </div>
-    <label class="toggle-line"><span><b>Keep screen on</b><br><span class="muted small">Stops the phone from dimming while you read</span></span>
-      <span class="switch"><input type="checkbox" id="wake-toggle" data-change="wake" ${ui.wantWake ? 'checked' : ''}><i></i></span></label>
     <button class="link-btn" data-act="timer-cancel" style="color:var(--faint)">Discard this session</button>
   </div>`;
 }
@@ -729,17 +758,23 @@ function tick() {
 }
 setInterval(tick, 1000);
 
-async function setWake(on) {
-  ui.wantWake = on;
+/** Keep the screen awake while a session is running, if that's on in Settings. */
+let wakeBusy = false;
+async function syncWake({ quiet = true } = {}) {
+  const want = !!(store.data.settings.keepScreenOn && store.data.active && document.visibilityState === 'visible');
+  if (wakeBusy || want === !!ui.wakeLock) return;
+  wakeBusy = true;
   try {
-    if (on && 'wakeLock' in navigator) {
+    if (want && 'wakeLock' in navigator) {
       ui.wakeLock = await navigator.wakeLock.request('screen');
-    } else if (!on && ui.wakeLock) {
-      await ui.wakeLock.release(); ui.wakeLock = null;
+      ui.wakeLock.addEventListener('release', () => { ui.wakeLock = null; });
+    } else if (!want && ui.wakeLock) {
+      const l = ui.wakeLock; ui.wakeLock = null; await l.release();
     }
   } catch (e) {
-    if (on) toast("This phone didn't allow keeping the screen on.");
-  }
+    ui.wakeLock = null;
+    if (!quiet) toast("This phone didn't allow keeping the screen on.");
+  } finally { wakeBusy = false; }
 }
 
 // ======================================================================
@@ -1300,7 +1335,7 @@ function finishSessionSheet() {
     const pos = v == null || !Number.isFinite(v) ? {} : (mode === 'page' ? { page: v } : { percent: v });
     if (mode === 'percent' && b.progressMode !== 'percent') updateBook(b.id, { progressMode: 'percent' });
     const res = finishSession(pos, $('#ff-note').value);
-    if (ui.wakeLock) setWake(false);
+    syncWake();
     closeSheet();
     savedToast('Session saved');
     if (ui.route.name === 'timer') go(`#/book/${b.id}`); else render(true);
@@ -1659,7 +1694,7 @@ const actions = {
   'timer-cancel': async () => {
     if (await confirmSheet({ title: 'Discard this session?', message: "The time won't be saved.", confirm: 'Discard' })) {
       const id = store.data.active && store.data.active.bookId;
-      cancelSession(); if (ui.wakeLock) setWake(false); go(id ? `#/book/${id}` : '#/home');
+      cancelSession(); syncWake(); go(id ? `#/book/${id}` : '#/home');
     }
   },
   'add-note': (el) => noteSheet(el.dataset.id),
@@ -1747,7 +1782,7 @@ document.addEventListener('change', (e) => {
   if (k === 'lib-genre') { ui.lib.genre = e.target.value; render(true); }
   if (k === 'lib-sort') { ui.lib.sort = e.target.value; store.data.settings.librarySort = ui.lib.sort; store.save(); }
   if (k === 'import' && e.target.files[0]) { importData(e.target.files[0]); e.target.value = ''; }
-  if (k === 'wake') setWake(e.target.checked);
+  if (k === 'wake') { store.data.settings.keepScreenOn = e.target.checked; store.save(); syncWake({ quiet: false }); }
   if (k === 'english-only') { store.data.settings.englishOnly = e.target.checked; store.save(); ui.search.state = 'idle'; ui.search.results = []; }
 });
 
@@ -1881,7 +1916,7 @@ document.addEventListener('keydown', (e) => {
 // keep data safe when iOS suspends the app
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') store.flush();
-  else { tick(); if (ui.wantWake && store.data.active) setWake(true); }
+  else { tick(); syncWake(); }
 });
 window.addEventListener('pagehide', () => store.flush());
 
@@ -1949,6 +1984,7 @@ async function start() {
   ui.lib.sort = store.data.settings.librarySort || 'added';
   store.listeners.add(scheduleRender);
   store.listeners.add(checkGoals);
+  store.listeners.add(() => syncWake());
   ui.route = parseRoute();
   render();
   checkGoals();

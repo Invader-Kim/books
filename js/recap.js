@@ -85,7 +85,7 @@ export function viewRecap(yearArg) {
 
   ${r.topRated || r.longest || r.fastest || r.shortest ? `<h2 class="section">Highlights</h2>
   <div class="stack">
-    ${highlight('Highest rated', r.topRated, r.topRated ? `${starsHtml(r.topRated.rating, { size: 'sm' })} ${fmtRating(r.topRated.rating)}` : '')}
+    ${r.topRatedAll.map((f) => highlight(r.topRatedAll.length > 1 ? `Highest rated · tied` : 'Highest rated', f, `${starsHtml(f.rating, { size: 'sm' })} ${fmtRating(f.rating)}`)).join('')}
     ${highlight('Longest book', r.longest, r.longest ? `${r.longest.book.pages.toLocaleString()} pages` : '')}
     ${highlight('Fastest finish', r.fastest, r.fastest ? `${plural(r.fastest.days, 'day')}, ${fmtDate(r.fastest.startedAt)} – ${fmtDate(r.fastest.finishedAt)}` : '')}
     ${highlight('Shortest book', r.shortest, r.shortest ? `${r.shortest.book.pages.toLocaleString()} pages` : '')}
@@ -155,7 +155,18 @@ function buildSlides(r, goal, name) {
         <div class="st-wall ${r.books > 24 ? 'many' : ''}">${r.finishes.map((f, i) => `<div style="--i:${i}">${coverHtml(f.book, 'sm')}</div>`).join('')}</div>`,
     });
   }
-  if (r.topRated) {
+  if (r.topRatedAll.length > 1) {
+    const all = r.topRatedAll;
+    const shown = all.slice(0, 6);
+    slides.push({
+      cls: 'fav',
+      html: `<div class="st-eyebrow">Your highest rated</div>
+        <div class="st-stars">${starsHtml(all[0].rating, { size: 'md' })}</div>
+        <div class="st-sub">${all.length} books share your top rating of ${fmtRating(all[0].rating)} ${all[0].rating === 1 ? 'star' : 'stars'}</div>
+        <div class="st-ties ${shown.length > 4 ? 'many' : ''}">${shown.map((f) => `<div>${coverHtml(f.book, 'sm')}<span>${esc(f.book.title)}</span></div>`).join('')}</div>
+        ${all.length > shown.length ? `<div class="st-sub">and ${all.length - shown.length} more</div>` : ''}`,
+    });
+  } else if (r.topRated) {
     const f = r.topRated;
     slides.push({
       cls: 'fav',
