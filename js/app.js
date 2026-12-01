@@ -19,7 +19,7 @@ import { viewRecap, playRecap, recapHomeCard } from './recap.js';
 import { loadSamples, removeSamples, hasSamples } from './sample.js';
 import { checkGoals, primeCelebrations, showCelebration } from './celebrate.js';
 
-const APP_VERSION = '1.13.0';
+const APP_VERSION = '1.13.1';
 const view = document.getElementById('view');
 const timerBar = document.getElementById('timer-bar');
 
@@ -731,8 +731,8 @@ function viewTimer() {
     <div class="timer-clock" data-clock>${fmtClock(sessionElapsed())}</div>
     <div class="muted">Started ${esc(started)}${a.startPage != null ? ` · from p. ${a.startPage}` : (a.startPct != null ? ` · from ${Math.round(a.startPct)}%` : '')}${a.pausedAt ? ' · paused' : ''}</div>
     <div class="btn-row timer-actions">
-      ${a.pausedAt ? `<button class="btn big" data-act="timer-resume">${icon('play')}Resume</button>` : `<button class="btn big" data-act="timer-pause">${icon('pause')}Pause</button>`}
-      <button class="btn primary big" data-act="timer-finish">${icon('stop')}Finish</button>
+      ${a.pausedAt ? `<button class="btn big" data-act="timer-resume"><span class="t">${icon('play')}Resume</span></button>` : `<button class="btn big" data-act="timer-pause"><span class="t">${icon('pause')}Pause</span></button>`}
+      <button class="btn primary big" data-act="timer-finish"><span class="t">${icon('stop')}Finish</span></button>
     </div>
     <button class="link-btn" data-act="timer-cancel" style="color:var(--faint)">Discard this session</button>
   </div>`;
