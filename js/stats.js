@@ -109,3 +109,87 @@ export function heatLevel(day, goalMin) {
   if (ratio < 1) return 3;
   return 4;
 }
+
+// ---------- Year in books ----------
+/** Years you have any finished books or logged reading in, newest first. */
+export function recapYears() {
+  const years = new Set();
+  store.data.logs.forEach((l) => { if (l.date) years.add(Number(l.date.slice(0, 4))); });
+  store.data.books.forEach((b) => {
+    if (b.status === 'finished' && b.finishedAt) years.add(Number(b.finishedAt.slice(0, 4)));
+    (b.reads || []).forEach((r) => { if (r.status === 'finished' && r.finishedAt) years.add(Number(r.finishedAt.slice(0, 4))); });
+  });
+  return [...years].filter((y) => y > 1900).sort((a, b) => b - a);
+}
+
+/** Everything the Year in books recap shows for one year. */
+export function yearRecap(year) {
+  const prefix = `${year}-`;
+  const inYear = (k) => !!k && k.startsWith(prefix);
+
+  // each time you finished a book this year (a re-read counts again)
+  const finishes = [];
+  store.data.books.forEach((b) => {
+    (b.reads || []).forEach((r, i) => {
+      if (r.status === 'finished' && inYear(r.finishedAt)) finishes.push({ book: b, startedAt: r.startedAt, finishedAt: r.finishedAt, rating: r.rating || b.rating, reread: i > 0 });
+    });
+    if (b.status === 'finished' && inYear(b.finishedAt)) finishes.push({ book: b, startedAt: b.startedAt, finishedAt: b.finishedAt, rating: b.rating, reread: (b.reads || []).some((r) => r.status === 'finished') });
+  });
+  finishes.sort((a, b) => a.finishedAt.localeCompare(b.finishedAt));
+
+  const logs = store.data.logs.filter((l) => inYear(l.date));
+  const days = byDay(logs);
+  let seconds = 0; let pages = 0; let sessions = 0;
+  logs.forEach((l) => { seconds += l.seconds || 0; pages += l.pages || 0; if (l.type === 'session' && l.seconds > 0) sessions += 1; });
+
+  // longest run of reading days inside the year
+  let longestStreak = 0; let run = 0; let prev = null;
+  [...days.keys()].sort().forEach((k) => {
+    const d = parseKey(k);
+    if (prev && dateKey(addDays(prev, 1)) === k) run += 1; else run = 1;
+    longestStreak = Math.max(longestStreak, run);
+    prev = d;
+  });
+
+  const rated = finishes.filter((f) => f.rating > 0);
+  const byRating = rated.slice().sort((a, b) => b.rating - a.rating || b.finishedAt.localeCompare(a.finishedAt));
+  const withPages = finishes.filter((f) => f.book.pages > 0);
+  const longest = withPages.slice().sort((a, b) => b.book.pages - a.book.pages)[0] || null;
+  const shortest = withPages.length > 1 ? withPages.slice().sort((a, b) => a.book.pages - b.book.pages)[0] : null;
+  const spans = finishes.filter((f) => f.startedAt && f.finishedAt && f.startedAt <= f.finishedAt)
+    .map((f) => ({ ...f, days: Math.round((parseKey(f.finishedAt) - parseKey(f.startedAt)) / 86400000) + 1 }));
+  const fastest = spans.slice().sort((a, b) => a.days - b.days || b.book.pages - a.book.pages)[0] || null;
+
+  const tally = (list) => {
+    const m = new Map();
+    list.forEach((x) => { if (x) m.set(x, (m.get(x) || 0) + 1); });
+    return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([name, count]) => ({ name, count }));
+  };
+  const genres = tally(finishes.flatMap((f) => f.book.genres || []));
+  const authors = tally(finishes.map((f) => String(f.book.authors || '').split(',')[0].trim()));
+
+  const perMonth = Array.from({ length: 12 }, (_, m) => finishes.filter((f) => Number(f.finishedAt.slice(5, 7)) === m + 1).length);
+  const minutesPerMonth = Array.from({ length: 12 }, () => 0);
+  logs.forEach((l) => { minutesPerMonth[Number(l.date.slice(5, 7)) - 1] += (l.seconds || 0) / 60; });
+  let busiest = -1;
+  perMonth.forEach((n, m) => {
+    if (n === 0) return;
+    if (busiest === -1 || n > perMonth[busiest] || (n === perMonth[busiest] && minutesPerMonth[m] > minutesPerMonth[busiest])) busiest = m;
+  });
+
+  return {
+    year,
+    finishes,
+    books: finishes.length,
+    pagesInBooks: withPages.reduce((n, f) => n + f.book.pages, 0),
+    pages, seconds, sessions,
+    daysRead: days.size,
+    longestStreak,
+    avgRating: rated.length ? rated.reduce((n, f) => n + f.rating, 0) / rated.length : null,
+    topRated: byRating[0] || null,
+    longest, shortest, fastest,
+    genres, authors,
+    perMonth, minutesPerMonth,
+    busiestMonth: busiest,
+  };
+}

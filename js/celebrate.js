@@ -94,9 +94,9 @@ function closeCelebration() {
 }
 
 let raf = 0;
-function stopConfetti() { cancelAnimationFrame(raf); raf = 0; }
+export function stopConfetti() { cancelAnimationFrame(raf); raf = 0; }
 
-function runConfetti(canvas) {
+export function runConfetti(canvas) {
   const ctx = canvas.getContext('2d');
   const colors = ['#f6c065', '#62d6c4', '#7fb8ff', '#b3a6ff', '#ff8f78', '#eaf0ff'];
   const dpr = Math.min(window.devicePixelRatio || 1, 2);

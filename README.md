@@ -53,6 +53,7 @@ Your books are stored in the app's private storage on the phone. Deleting the ap
 | `js/stats.js` | Streaks, daily totals, reading speed, yearly numbers |
 | `js/ui.js` | Shared pieces: covers, stars, rings, pop-up sheets, messages |
 | `js/sample.js` | The optional example books |
+| `js/recap.js` | Year in books: the recap page and the swipe-through story |
 | `js/genres.js` | The genre list, and matching database tags onto it |
 | `js/celebrate.js` | The full-screen "Goal reached" celebration with confetti |
 | `widget/lamplight-widget.js` | The small script you paste into the Scriptable app for the Home Screen widget |
@@ -85,6 +86,7 @@ Your books are stored in the app's private storage on the phone. Deleting the ap
 - **Genres** come from one tidy list (Fiction and Nonfiction), plus any you add yourself in the genre picker. Tags from the book databases are matched onto the list.
 - **Re-reading:** a finished book has **Read it again**. Progress starts over, the earlier read stays in the book's stats, and each finish counts toward that year's goal.
 - **Book page:** notes show at the top when a book has any (and a gold dot marks those books in the library), and **Your stats** shows that book's time, sessions, pages, days, pace and how long it took.
+- **Year in books:** Stats › Year in books shows a recap of any year: books finished (re-reads count again), time, pages, days, longest streak, average rating, highlights (highest rated, longest, shortest, fastest finish), genres, most-read author, month by month, and every book in the order you finished it. Through December and January a card on Home plays it as a full-screen, swipe-through story that ends with confetti (tap right for next, left for back, hold to pause, swipe down to close). The card can be hidden with its ✕.
 - **Book details stay put.** Details you save are remembered by ISBN, so deleting and re-adding a book brings back your corrections.
 
 ## Home Screen widget

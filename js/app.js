@@ -15,10 +15,11 @@ import { byDay, streaks, speed, bookTotals, minutesOn, finishedIn, yearTotals, h
 import { searchBooks, completeResult, lookupIsbn, lookupForBook, extractIsbn, isOnline, cleanIsbn } from './lookup.js';
 import { startScanner, stopScanner, scanImageFile } from './scanner.js';
 import { GENRE_GROUPS, BUILT_IN_GENRES, genreList } from './genres.js';
+import { viewRecap, playRecap, recapHomeCard } from './recap.js';
 import { loadSamples, removeSamples, hasSamples } from './sample.js';
 import { checkGoals, primeCelebrations, showCelebration } from './celebrate.js';
 
-const APP_VERSION = '1.11.0';
+const APP_VERSION = '1.12.0';
 const view = document.getElementById('view');
 const timerBar = document.getElementById('timer-bar');
 
@@ -75,12 +76,13 @@ function render(keepScroll = false) {
     case 'collections': html = viewCollections(); break;
     case 'collection': html = viewCollection(id); break;
     case 'stats': html = viewStats(); break;
+    case 'recap': html = viewRecap(id); break;
     case 'settings': html = viewSettings(); break;
     case 'timer': html = viewTimer(); break;
     default: html = viewHome();
   }
   view.innerHTML = html;
-  const tab = { book: 'library', collection: 'collections', timer: 'home' }[name] || name;
+  const tab = { book: 'library', collection: 'collections', timer: 'home', recap: 'stats' }[name] || name;
   document.querySelectorAll('#tabbar a').forEach((a) => a.classList.toggle('active', a.dataset.tab === tab));
   if (pageLocked()) setLockedScroll(keepScroll ? y : 0);
   else scrollToY(keepScroll ? y : 0);
@@ -165,6 +167,7 @@ function viewHome() {
     ${st.current ? `<a class="streak-chip" href="#/stats" data-nav>${icon('flame')}${st.current}-day streak${st.readToday ? '' : ' · read today to keep it'}</a>` : (d.logs.length ? `<span class="streak-chip">${icon('flame')}Start a new streak today</span>` : '')}
   </div>
   ${sampleBanner()}
+  ${recapHomeCard()}
   <h2 class="section">Currently reading</h2>
   ${readingHtml}
 
@@ -575,6 +578,8 @@ function viewStats() {
       <div class="d">${sp.minutesPerPage ? `${sp.minutesPerPage.toFixed(1)} min per page` : 'Time a session to measure'}</div></div>
     <div class="stat"><div class="k">Avg session</div><div class="v">${sp.avgSessionMin ? Math.round(sp.avgSessionMin) : '–'}<small>min</small></div><div class="d">${plural(sp.sessions, 'session')} timed</div></div>
   </div>
+
+  <a class="recap-link" href="#/recap/${now.getFullYear()}" data-nav>${icon('book')}<span><b>Year in books</b><small>Your ${now.getFullYear()} recap and past years</small></span>${icon('right')}</a>
 
   <h2 class="section">${now.getFullYear()} so far</h2>
   <div class="stat-grid">
@@ -1617,6 +1622,13 @@ const actions = {
     input.dispatchEvent(new Event('input', { bubbles: true }));
     if (input.id === 'search-q') { ui.search.state = 'idle'; ui.search.results = []; refreshResults(); }
     input.focus();
+  },
+  'play-recap': (el) => playRecap(Number(el.dataset.year), { onOpenPage: (y) => go(`#/recap/${y}`) }),
+  'hide-recap-card': (el) => {
+    const y = Number(el.dataset.year);
+    store.data.settings.recapHidden = [...(store.data.settings.recapHidden || []), y];
+    store.save();
+    toast('Card hidden. Your recap is still in Stats › Year in books.');
   },
   'pick-genres': (el) => { const b = getBook(el.dataset.id); if (b) genrePickerSheet(b.genres, (genres) => updateBook(b.id, { genres })); },
   'toggle-about': (el) => { ui.aboutOpen[el.dataset.id] = !ui.aboutOpen[el.dataset.id]; render(true); },
